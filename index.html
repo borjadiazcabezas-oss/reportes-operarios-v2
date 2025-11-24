@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard Admin - Control de Actividades</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 20px; }
+    .container { max-width: 900px; margin: auto; }
+    table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+    th, td { border: 1px solid #ccc; padding: 8px; text-align: left; }
+    th { background-color: #f2f2f2; }
+    h4 { margin-top: 40px; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <h2>Dashboard Admin - Control de Actividades</h2>
+
+  <div id="dashboard">
+    <h3>Historial de Actividades por Operario</h3>
+    <div id="tablesContainer"></div>
+  </div>
+</div>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+  import { getFirestore, collection, query, orderBy, onSnapshot } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+  import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+
+  // === FIREBASE CONFIG ORIGINAL — TAL CUAL VENÍA EN TU HTML ===
+  const firebaseConfig = {
+    apiKey: "TU_API_KEY",
+    authDomain: "TU_DOMAIN.firebaseapp.com",
+    projectId: "TU_PROJECT_ID",
+    storageBucket: "TU_BUCKET.appspot.com",
+    messagingSenderId: "TU_SENDER_ID",
+    appId: "TU_APP_ID"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db = getFirestore(app);
+  const auth = getAuth();
+
+  signInAnonymously(auth).then(() => {
+    console.log("Auth OK");
+    initRealtime();
+  });
+
+  function initRealtime() {
+    const usuariosCol = collection(db, "usuarios");
+
+    // Escucha todos los documentos en usuarios
+    onSnapshot(usuariosCol, (snapshotUsuarios) => {
+      const container = document.getElementById("tablesContainer");
+      container.innerHTML = "";
+
+      snapshotUsuarios.forEach((docUser) => {
+        const userId = docUser.id;
+        const actividadesCol = collection(db, "usuarios", userId, "actividades");
+        const q = query(actividadesCol, orderBy("timestamp_created", "desc"));
+
+        onSnapshot(q, (snapshotAct) => {
+          // Agrupar por operarioNombre + operarioId
+          const grouped = {};
+          snapshotAct.forEach((docAct) => {
+            const d = docAct.data();
+            const key = `${d.operarioNombre} (${d.operarioId})`;
+            if(!grouped[key]) grouped[key] = [];
+            grouped[key].push(d);
+          });
+
+          // Renderizar tablas
+          for(const [operario, actividades] of Object.entries(grouped)) {
+            // Evitar duplicar tablas
+            if(document.getElementById(`table-${operario}`)) continue;
+
+            const table = document.createElement("table");
+            table.id = `table-${operario}`;
+            const thead = document.createElement("thead");
+            thead.innerHTML = `<tr>
+              <th>Actividad</th>
+              <th>Inicio</th>
+              <th>Fin</th>
+              <th>Comentario Inicio</th>
+              <th>Comentario Fin</th>
+            </tr>`;
+            table.appendChild(thead);
+
+            const tbody = document.createElement("tbody");
+            actividades.forEach(a => {
+              tbody.innerHTML += `<tr>
+                <td>${a.activityType}</td>
+                <td>${a.startTime ? a.startTime.toDate().toLocaleString() : "-"}</td>
+                <td>${a.endTime ? a.endTime.toDate().toLocaleString() : "-"}</td>
+                <td>${a.startComment || "-"}</td>
+                <td>${a.endComment || "-"}</td>
+              </tr>`;
+            });
+            table.appendChild(tbody);
+
+            const title = document.createElement("h4");
+            title.textContent = operario;
+            container.appendChild(title);
+            container.appendChild(table);
+          }
+        });
+      });
+    });
+  }
+</script>
+</body>
+</html>
